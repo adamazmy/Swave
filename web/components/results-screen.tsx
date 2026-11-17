@@ -21,7 +21,7 @@ import { openTrackUrl, useProvider } from "@/lib/provider";
 import { notAllowlistedLine, saveMode, takeResume, useMusicService, withoutReturnParams } from "@/lib/services";
 import { useCovers } from "@/lib/use-covers";
 import { usePreview } from "@/lib/use-preview";
-import { Spinner, XIcon } from "./icons";
+import { CheckIcon, Spinner, XIcon } from "./icons";
 import { Loading, Ticker } from "./night";
 import ExportPanel from "./export-panel";
 import SavePanel from "./save-panel";
@@ -237,6 +237,23 @@ export default function ResultsScreen() {
     setKept(next);
   }
 
+  /** Keep every song on screen (hidden ones stay as they are); when all are kept, unkeep them. */
+  function keepAll(visible: Recommendation[]) {
+    const allKept = visible.every((t) => kept.has(t.track_uri));
+    const next = new Set(kept);
+    if (allKept) {
+      visible.forEach((t) => next.delete(t.track_uri));
+    } else {
+      log(
+        list
+          .map((t, i) => ({ action: "kept" as const, track_uri: t.track_uri, position: i }))
+          .filter((e) => visible.some((t) => t.track_uri === e.track_uri) && !kept.has(e.track_uri)),
+      );
+      visible.forEach((t) => next.add(t.track_uri));
+    }
+    setKept(next);
+  }
+
   async function remove(t: Recommendation, i: number) {
     log([{ action: "removed", track_uri: t.track_uri, position: i }]);
     const nextRemoved = new Set(removed).add(t.track_uri);
@@ -312,6 +329,8 @@ export default function ResultsScreen() {
   const fill = `${Math.round(slider * 100)}%`;
   const noPreview = list.filter((t) => preview.state(t.track_uri) === "unavailable").length;
   // Entrance order of the songs a mix brought in (top to bottom).
+  const visible = list.filter((t) => !(previewOnly && preview.state(t.track_uri) === "unavailable"));
+  const allKept = visible.length > 0 && visible.every((t) => kept.has(t.track_uri));
   const newOrder = new Map(list.filter((t) => mixed?.uris.has(t.track_uri)).map((t, k) => [t.track_uri, k]));
 
   return (
@@ -409,7 +428,7 @@ export default function ResultsScreen() {
         </div>
       </section>
 
-      <div className="flex flex-wrap gap-x-6 gap-y-2">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
         {source && (source.trackUris?.length ?? 0) > 0 && (
           <label className="flex items-center gap-2 text-sm text-muted">
             <input type="checkbox" checked={hideSource} onChange={(e) => toggleHideSource(e.target.checked)} />
@@ -426,6 +445,18 @@ export default function ResultsScreen() {
           Previewable only
           {previewOnly && noPreview > 0 && <span className="text-dim">({noPreview} hidden)</span>}
         </label>
+        {status === "ready" && visible.length > 0 && (
+          <button
+            type="button"
+            onClick={() => keepAll(visible)}
+            disabled={!!mixing || reranking}
+            className="label ml-auto flex min-h-11 items-center gap-2 rounded-md border border-line px-3 text-text hover:border-pink/60 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pink"
+            title={allKept ? "Unkeep every song in the list" : "Keep every song in the list"}
+          >
+            {allKept ? <XIcon className="h-3.5 w-3.5 text-pink" /> : <CheckIcon className="h-3.5 w-3.5 text-pink" />}
+            {allKept ? "Unkeep all" : `Keep all ${visible.length}`}
+          </button>
+        )}
       </div>
 
       {noticeText && (
